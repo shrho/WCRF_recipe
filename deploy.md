@@ -39,6 +39,33 @@ git push -u origin main
 
 로그인 후 비밀번호를 변경하고, `/admin`에서 회원 관리를 하세요.
 
+## 4. Android에 앱처럼 설치 (PWA)
+
+이 앱은 **Progressive Web App(PWA)** 입니다. 앱스토어 업로드 없이 Android 홈 화면에
+아이콘을 만들고, 전 화면으로, 오프라인에서도 실행할 수 있습니다.
+
+> PWA는 **HTTPS**에서 동작합니다. Render는 HTTPS를 자동으로 제공하므로 그대로 됩니다.
+> 로컬에서 `http://127.0.0.1`으로 테스트할 때도 Chrome은 localhost를 안전한 origin으로
+> 취급하므로 설치가 됩니다.
+
+### 설치 방법 (Android Chrome)
+1. 배포 URL(예: `https://wcrf-recipe-book.onrender.com`)을 Android Chrome에서 열기.
+2. 화면 하단에 뜨는 **"설치" 배너**를 누르거나, 우측 상단 `⋮` 메뉴 → **"홈 화면에 추가 / 앱 설치"**.
+3. 홈 화면에 **WCRF 레시피북** 아이콘이 생기고, 전 화면으로 실행됩니다.
+
+### 동작 원리
+- `GET /manifest.json` — 앱 명세(이름, 아이콘, `display: standalone`, 테마 색상 `#7a1f2b`).
+- `GET /sw.js` — 서비스 워커(앱 셸 프리캐시 + 오프라인 폴백). `Cache-Control: no-cache`로 배포 시 자동 갱신됩니다.
+- `templates/base.html`은 `<link rel="manifest">`와 `theme-color` meta를 모든 페이지에 포함하고,
+  `static/app.js`가 서비스 워커를 등록하고 `beforeinstallprompt`를 잡아 설치 배너를 표시합니다.
+- 아이콘은 `static/icons/`(192/512/maskable). 필요하면 `pip install Pillow` 후
+  `python scripts/make_icons.py`로 재생성합니다.
+
+### 오프라인 한계
+- 서비스 워커는 방문한 페이지/이미지를 캐시하지만, **서버 측 SQLite(`memos.db`)에는 오프라인으로 쓸 수 없습니다.**
+  메모·즐겨찾기·게시글 쓰기 등은 네트워크 연결이 필요합니다.
+- `memos.db`는 Render 무료 플랜에서 재배포 시 초기화될 수 있습니다(중요 데이터는 외부 DB 연동을 권장).
+
 ## 대안 호스팅
 
 - **Railway**: `railway up`으로 배포, 시작 명령은 `gunicorn app:app`

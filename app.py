@@ -24,6 +24,7 @@ from flask import (
     url_for,
     flash,
     g,
+    Response,
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -33,7 +34,8 @@ CATALOGUE_JSON = os.path.join(APP_DIR, "ingredients_catalogue.json")
 DB_PATH = os.path.join(APP_DIR, "memos.db")
 VAULT_DIR = "/Users/shrho/Documents/Obsidian Vault/WCRF Recipes"
 VAULT_RECIPES_DIR = os.path.join(VAULT_DIR, "Recipes")
-STATIC_IMAGES_DIR = os.path.join(APP_DIR, "static", "vault-images")
+STATIC_DIR = os.path.join(APP_DIR, "static")
+STATIC_IMAGES_DIR = os.path.join(STATIC_DIR, "vault-images")
 
 with open(RECIPES_JSON, "r", encoding="utf-8") as f:
     RECIPES = json.load(f)
@@ -219,11 +221,36 @@ def admin_required(view):
 
 @app.context_processor
 def inject_user():
-    return dict(current_user=g.user, category_label=lambda k: k.replace("-", " ").title())
+    return dict(
+        current_user=g.user,
+        active_endpoint=request.endpoint,
+    )
 
 
 def category_label(key):
     return key.replace("-", " ").title()
+
+
+def human_date(value):
+    """Render an ISO timestamp as a friendly 'YYYY.MM.DD' date string."""
+    if not value:
+        return ""
+    s = str(value).strip()
+    try:
+        # Local naive timestamps look like '2026-12-07T13:20:00.123456'.
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return dt.strftime("%Y.%m.%d")
+    except (ValueError, TypeError):
+        # Fall back to the leading date portion of whatever we were given.
+        return s.split("T")[0].split(" ")[0] or s
+
+
+# Register as a Jinja filter (so templates can call {{ ts | human_date }}) and as
+# globals so they also reach macros imported via {% from ... import ... %} — those
+# do NOT see context-processor-injected names, but they do see globals.
+app.jinja_env.filters["human_date"] = human_date
+app.jinja_env.globals["human_date"] = human_date
+app.jinja_env.globals["category_label"] = category_label
 
 
 def current_season():
@@ -323,16 +350,21 @@ def index():
     seasonal_recipes = find_seasonal_recipes(season)
     recommended = random.choice(seasonal_recipes) if seasonal_recipes else None
     db = get_db()
+    # Global favorite counts, shown on every card.
     favorite_counts = {}
-    share_counts = {}
+    rows = db.execute(
+        "SELECT recipe_id, COUNT(*) AS c FROM favorites GROUP BY recipe_id"
+    ).fetchall()
+    favorite_counts = {r["recipe_id"]: r["c"] for r in rows}
+    # Which recipes the current user has favorited (so their cards show a filled heart).
+    favorited_ids = set()
     if g.user:
         rows = db.execute(
-            "SELECT recipe_id, COUNT(*) AS c FROM favorites WHERE user_id = ? GROUP BY recipe_id",
-            (g.user["id"],),
+            "SELECT recipe_id FROM favorites WHERE user_id = ?", (g.user["id"],)
         ).fetchall()
-        favorite_counts = {r["recipe_id"]: r["c"] for r in rows}
-    rows = db.execute("SELECT recipe_id, share_count FROM shares").fetchall()
-    share_counts = {r["recipe_id"]: r["share_count"] for r in rows}
+        favorited_ids = {r["recipe_id"] for r in rows}
+    share_rows = db.execute("SELECT recipe_id, share_count FROM shares").fetchall()
+    share_counts = {r["recipe_id"]: r["share_count"] for r in share_rows}
     db.close()
     return render_template(
         "index.html",
@@ -341,6 +373,7 @@ def index():
         current_season=season,
         recommended=recommended,
         favorite_counts=favorite_counts,
+        favorited_ids=favorited_ids,
         share_counts=share_counts,
     )
 
@@ -406,6 +439,10 @@ def recipe_detail(recipe_id):
         (g.user["id"] if g.user else -1, recipe_id),
     ).fetchone()
     is_favorite = bool(fav_row)
+    fav_count_row = db.execute(
+        "SELECT COUNT(*) AS c FROM favorites WHERE recipe_id = ?", (recipe_id,)
+    ).fetchone()
+    favorite_count = fav_count_row["c"]
     share_row = db.execute(
         "SELECT share_count FROM shares WHERE recipe_id = ?", (recipe_id,)
     ).fetchone()
@@ -416,7 +453,7 @@ def recipe_detail(recipe_id):
         recipe=recipe,
         memos=memo_list,
         is_favorite=is_favorite,
-        favorite_count=len([m for m in memos]),  # placeholder; real fav count below
+        favorite_count=favorite_count,
         share_count=share_count,
     )
 
@@ -663,6 +700,37 @@ def user_profile():
     return render_template("user_edit.html", user=user, is_admin_page=False)
 
 
+# ---------- Favorites ("My Recipes") ----------
+
+@app.route("/favorites")
+@login_required
+def favorites():
+    db = get_db()
+    rows = db.execute(
+        "SELECT recipe_id FROM favorites WHERE user_id = ? ORDER BY id DESC",
+        (g.user["id"],),
+    ).fetchall()
+    fav_ids = [r["recipe_id"] for r in rows]
+    fav_count_rows = db.execute(
+        "SELECT recipe_id, COUNT(*) AS c FROM favorites GROUP BY recipe_id"
+    ).fetchall()
+    favorite_counts = {r["recipe_id"]: r["c"] for r in fav_count_rows}
+    share_rows = db.execute("SELECT recipe_id, share_count FROM shares").fetchall()
+    share_counts = {r["recipe_id"]: r["share_count"] for r in share_rows}
+    db.close()
+    # Preserve the user's save order (most recently favorited first).
+    fav_recipes = [BY_ID[rid] for rid in fav_ids if rid in BY_ID]
+    return render_template(
+        "favorites.html",
+        recipes=fav_recipes,
+        categories=[],
+        favorite_counts=favorite_counts,
+        favorited_ids=set(fav_ids),
+        share_counts=share_counts,
+        empty=not fav_recipes,
+    )
+
+
 # ---------- Boards ----------
 
 @app.route("/boards")
@@ -785,6 +853,49 @@ def serve_image(filename):
         if filename in files:
             return send_from_directory(root, filename)
     abort(404)
+
+
+# ---------- PWA ----------
+
+@app.route("/manifest.json")
+def manifest():
+    """Web app manifest, served at the origin root so its URL scope is the whole site."""
+    data = {
+        "name": "WCRF 레시피북",
+        "short_name": "WCRF",
+        "description": "세계암연구기금(WCRF) 레시피 모음",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": "#fbf7f7",
+        "theme_color": "#7a1f2b",
+        "icons": [
+            {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }
+    return Response(
+        json.dumps(data, ensure_ascii=False),
+        mimetype="application/manifest+json",
+    )
+
+
+@app.route("/sw.js")
+def service_worker():
+    """Serve the service worker from static/sw.js with no caching so updates propagate."""
+    sw_path = os.path.join(STATIC_DIR, "sw.js")
+    try:
+        with open(sw_path, "r", encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        abort(404)
+    return Response(
+        text,
+        content_type="text/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 if __name__ == "__main__":

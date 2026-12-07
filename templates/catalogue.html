@@ -1,23 +1,12 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ingredient Catalogue &mdash; WCRF Recipe Book</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
+{% extends "base.html" %}
 
-<header class="site-header">
-  <div class="container">
-    <h1>Ingredient Catalogue</h1>
-    <a class="back" href="{{ url_for('index') }}">&larr; Back to recipes</a>
-  </div>
-</header>
+{% block title %}재료 카탈로그{% endblock %}
 
-<div class="container page-body catalogue-page">
+{% block content %}
+<h1 class="page-title">재료 카탈로그</h1>
+<div class="home-layout">
   <aside class="filters">
-    <h3>Filter by season</h3>
+    <h3>계절별 필터</h3>
     <div class="category-list" id="season-list">
       {% for s in seasons %}
       <label class="filter-item">
@@ -26,15 +15,15 @@
       </label>
       {% endfor %}
     </div>
-    <p class="count" id="catalogue-count">{{ catalogue|length }} ingredients</p>
+    <p class="count" id="catalogue-count">{{ catalogue|length }}개의 재료</p>
   </aside>
 
   <main class="catalogue-table-wrap">
     <table id="catalogue-table">
       <thead>
         <tr>
-          <th onclick="sortTable(0)">Ingredient &#x25BC;</th>
-          <th onclick="sortTable(1)">Season</th>
+          <th onclick="sortTable(0)">재료 &#x25BC;</th>
+          <th onclick="sortTable(1)">계절</th>
         </tr>
       </thead>
       <tbody>
@@ -49,7 +38,6 @@
   </main>
 </div>
 
-<script src="{{ url_for('static', filename='app.js') }}"></script>
 <script>
 (() => {
   const seasonCheckboxes = document.querySelectorAll('#season-list input[data-filter="season"]');
@@ -65,7 +53,7 @@
       row.style.display = match ? "" : "none";
       if (match) showing++;
     });
-    countEl.textContent = `${showing} of ${total} ingredients`;
+    countEl.textContent = `${showing} / ${total}개`;
   }
 
   seasonCheckboxes.forEach(cb => cb.addEventListener("change", filter));
@@ -86,5 +74,4 @@ function sortTable(n) {
   rows.forEach(r => tbody.appendChild(r));
 }
 </script>
-</body>
-</html>
+{% endblock %}

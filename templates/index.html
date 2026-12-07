@@ -1,11 +1,29 @@
 {% extends "base.html" %}
+{% from "_recipe_card.html" import recipe_card %}
 
 {% block title %}WCRF 레시피북{% endblock %}
 
 {% block content %}
-<div class="container page-body">
-  <aside class="filters">
+<div class="mobile-toolbar">
+  <button type="button" class="filter-toggle" id="filter-toggle">⚙ 필터</button>
+  <span class="result-count">{{ recipes|length }}개</span>
+  <select class="sort-select" id="sort-select" aria-label="정렬">
+    <option value="default">기본</option>
+    <option value="name">이름순</option>
+    <option value="category">카테고리</option>
+  </select>
+</div>
+
+<div class="home-layout">
+  <aside class="filters" id="filters">
     <h3>필터</h3>
+
+    <div class="filter-group">
+      <label>재료 검색</label>
+      <input type="text" class="search-input" id="ingredient-search"
+             placeholder="예: 닭고기, 병아리콩, 연어...">
+      <p class="hint">재료·제목·설명에서 검색합니다.</p>
+    </div>
 
     <div class="filter-group">
       <label>카테고리</label>
@@ -19,12 +37,6 @@
       </div>
     </div>
 
-    <div class="filter-group">
-      <label>재료 검색</label>
-      <input type="text" id="ingredient-search" placeholder="예: 닭고기, 병아리콩, 연어...">
-      <p class="hint">재료, 제목, 설명에서 검색합니다.</p>
-    </div>
-
     <div class="filter-group board-links">
       <label>게시판</label>
       <div class="category-list">
@@ -34,33 +46,18 @@
     </div>
 
     <button type="button" id="clear-filters">필터 초기화</button>
-    <p class="count" id="result-count">{{ recipes|length }}개의 레시피</p>
+    <button type="button" class="sheet-close" id="filter-close">닫기</button>
+    <p class="count result-count">{{ recipes|length }}개의 레시피</p>
   </aside>
 
   <main class="recipe-grid" id="recipe-grid">
     {% for r in recipes %}
-    <article class="recipe-card" data-category="{{ r.category }}" data-id="{{ r.id }}">
-      {% if r.image %}
-      <img src="/image/{{ r.image }}" alt="{{ r.title }}" loading="lazy">
-      {% endif %}
-      <div class="card-body">
-        <span class="badge">{{ category_label(r.category) }}</span>
-        <h2><a href="{{ url_for('recipe_detail', recipe_id=r.id) }}">{{ r.title }}</a></h2>
-        <p class="servings"><strong>{{ r.servings }}</strong></p>
-        <p class="excerpt">{{ r.description }}</p>
-        <div class="card-actions">
-          <button type="button" class="icon-btn fav-btn" data-id="{{ r.id }}" data-favorited="0" title="즐겨찾기">
-            <span class="heart">♡</span> <span class="fav-count">{{ favorite_counts.get(r.id, 0) }}</span>
-          </button>
-          <button type="button" class="icon-btn share-btn" data-id="{{ r.id }}" title="공유">
-            <span class="share-icon">↗</span> <span class="share-count">{{ share_counts.get(r.id, 0) }}</span>
-          </button>
-        </div>
-      </div>
-    </article>
+    {{ recipe_card(r, favorite_counts.get(r.id, 0), r.id in favorited_ids, share_counts.get(r.id, 0)) }}
     {% endfor %}
   </main>
 </div>
+
+<div class="sheet-backdrop" id="sheet-backdrop"></div>
 
 <script id="recipes-data" type="application/json">{{ recipes | tojson }}</script>
 
@@ -89,7 +86,6 @@
 </div>
 {% endif %}
 
-<script src="{{ url_for('static', filename='app.js') }}"></script>
 <script>
 function closeSeasonalModal() {
   const modal = document.getElementById('seasonal-modal');

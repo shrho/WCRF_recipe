@@ -1,0 +1,32 @@
+{#- Shared recipe card.
+     Usage:
+       {% from "_recipe_card.html" import recipe_card %}
+       {{ recipe_card(r, fav_count, is_fav, share_count) }}
+ -#}
+{% macro recipe_card(r, fav_count, is_fav, share_count) %}
+<article class="recipe-card"
+         data-category="{{ r.category }}"
+         data-id="{{ r.id }}"
+         data-title="{{ r.title }}">
+  {% if r.image %}
+  <img src="/image/{{ r.image }}" alt="{{ r.title }}" loading="lazy">
+  {% endif %}
+  <div class="card-body">
+    {% if r.category %}<span class="badge">{{ category_label(r.category) }}</span>{% endif %}
+    <h2><a href="{{ url_for('recipe_detail', recipe_id=r.id) }}">{{ r.title }}</a></h2>
+    {% if r.servings %}<p class="servings"><strong>{{ r.servings }}</strong></p>{% endif %}
+    {% if r.description %}<p class="excerpt">{{ r.description }}</p>{% endif %}
+    <div class="card-actions">
+      <button type="button" class="icon-btn fav-btn{% if is_fav %} on{% endif %}"
+              data-id="{{ r.id }}" data-favorited="{{ 1 if is_fav else 0 }}" title="즐겨찾기">
+        <span class="heart">{{ '♥' if is_fav else '♡' }}</span>
+        <span class="fav-count">{{ fav_count }}</span>
+      </button>
+      <button type="button" class="icon-btn share-btn" data-id="{{ r.id }}" title="공유">
+        <span class="share-icon">↗</span>
+        <span class="share-count">{{ share_count }}</span>
+      </button>
+    </div>
+  </div>
+</article>
+{% endmacro %}

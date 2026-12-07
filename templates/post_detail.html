@@ -9,7 +9,7 @@
     <div class="post-meta">
       <span>{{ post.author_username or post.author_id }}</span>
       <span>{{ post.board_name }}</span>
-      <span>{{ post.created_at }}</span>
+      <span>{{ post.created_at | human_date }}</span>
     </div>
   </div>
   <div class="post-content">{{ post.content }}</div>
@@ -27,7 +27,7 @@
   <div id="reply-list">
     {% for r in replies %}
     <div class="reply-item">
-      <div class="reply-meta"><strong>{{ r.author_username or r.author_id }}</strong> &mdash; {{ r.created_at }}</div>
+      <div class="reply-meta"><strong>{{ r.author_username or r.author_id }}</strong> &mdash; {{ r.created_at | human_date }}</div>
       <div>{{ r.content }}</div>
     </div>
     {% endfor %}
@@ -40,6 +40,7 @@
   const btn = document.getElementById('reply-submit');
   const textarea = document.getElementById('reply-content');
   const list = document.getElementById('reply-list');
+  function humanDate(s){ var d = new Date(s); if (isNaN(d)) return s; return d.getFullYear() + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + String(d.getDate()).padStart(2,'0'); }
   btn.addEventListener('click', async () => {
     const content = textarea.value.trim();
     if (!content) return;
@@ -52,7 +53,7 @@
     if (data.error) { alert(data.error); return; }
     const el = document.createElement('div');
     el.className = 'reply-item';
-    el.innerHTML = '<div class="reply-meta"><strong>' + data.author_username + '</strong> &mdash; ' + data.created_at + '</div><div>' + data.content + '</div>';
+    el.innerHTML = '<div class="reply-meta"><strong>' + data.author_username + '</strong> &mdash; ' + humanDate(data.created_at) + '</div><div>' + data.content + '</div>';
     list.prepend(el);
     textarea.value = '';
   });

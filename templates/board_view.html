@@ -24,7 +24,7 @@
         <td><a href="{{ url_for('post_detail', post_id=p.id) }}">{{ p.title }}</a></td>
         <td>{{ p.author_username or p.author_id }}</td>
         <td>{{ p.reply_count }}</td>
-        <td>{{ p.created_at }}</td>
+        <td>{{ p.created_at | human_date }}</td>
       </tr>
       {% else %}
       <tr><td colspan="4">등록된 글이 없습니다.</td></tr>

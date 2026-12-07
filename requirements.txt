@@ -1,3 +1,6 @@
 flask>=3.0.0
 gunicorn>=21.0.0
 PyYAML>=6.0
+# Pillow is a dev-time dependency only (regenerate PWA icons via
+# scripts/make_icons.py). The generated PNGs in static/icons/ are committed,
+# so it is intentionally left out of the production install.

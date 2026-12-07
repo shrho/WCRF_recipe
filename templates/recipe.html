@@ -16,7 +16,7 @@
       {% endif %}
     </div>
     <div class="recipe-actions">
-      <button type="button" class="icon-btn fav-btn" data-id="{{ recipe.id }}" data-favorited="{{ 1 if is_favorite else 0 }}" title="즐겨찾기">
+      <button type="button" class="icon-btn fav-btn{% if is_favorite %} on{% endif %}" data-id="{{ recipe.id }}" data-favorited="{{ 1 if is_favorite else 0 }}" title="즐겨찾기">
         <span class="heart">{{ '♥' if is_favorite else '♡' }}</span> <span class="fav-count">{{ favorite_count }}</span>
       </button>
       <button type="button" class="icon-btn share-btn" data-id="{{ recipe.id }}" title="공유">
@@ -30,20 +30,24 @@
     <blockquote class="description">{{ recipe.description }}</blockquote>
     {% endif %}
 
-    <section>
-      <h2>재료</h2>
-      <ul class="ingredients">
+    <section class="checklist-section">
+      <h2>재료 <span class="check-progress" data-section="ingredients"></span>
+        <button type="button" class="check-reset" data-section="ingredients">초기화</button>
+      </h2>
+      <ul class="ingredients" data-checklist data-recipe="{{ recipe.id }}" data-section="ingredients">
         {% for item in recipe.ingredients %}
-        <li>{{ item }}</li>
+        <li class="check-item"><label><input type="checkbox">{{ item }}</label></li>
         {% endfor %}
       </ul>
     </section>
 
-    <section>
-      <h2>만드는 법</h2>
-      <ol class="method">
+    <section class="checklist-section">
+      <h2>만드는 법 <span class="check-progress" data-section="method"></span>
+        <button type="button" class="check-reset" data-section="method">초기화</button>
+      </h2>
+      <ol class="method" data-checklist data-recipe="{{ recipe.id }}" data-section="method">
         {% for step in recipe.method %}
-        <li>{{ step }}</li>
+        <li class="check-item"><label><input type="checkbox">{{ step }}</label></li>
         {% endfor %}
       </ol>
     </section>
@@ -80,7 +84,7 @@
         <div class="memo-item" data-id="{{ m.id }}" data-author-id="{{ m.author_id }}">
           <div class="memo-header">
             <strong>{{ m.author_username }}</strong>
-            <span class="memo-date">{{ m.created_at }}</span>
+            <span class="memo-date">{{ m.created_at | human_date }}</span>
             {% if (current_user and current_user.id == m.author_id) or (current_user and current_user.role == 'admin') %}
             <button type="button" class="btn btn-small memo-edit-btn" data-id="{{ m.id }}">수정</button>
             <button type="button" class="btn btn-small memo-del-btn" data-id="{{ m.id }}">삭제</button>
@@ -96,7 +100,7 @@
           <div class="replies">
             {% for r in m.replies %}
             <div class="reply-item">
-              <strong>{{ r.author_username }}</strong> &mdash; {{ r.created_at }}
+              <strong>{{ r.author_username }}</strong> &mdash; {{ r.created_at | human_date }}
               <div>{{ r.content }}</div>
             </div>
             {% endfor %}
@@ -153,7 +157,7 @@
     });
   }
 
-  // Like memo
+  // Memo like / reply / edit / delete. (Favorite & share are handled globally in app.js.)
   memoList.addEventListener('click', async (e) => {
     const likeBtn = e.target.closest('.like-btn');
     if (likeBtn) {
@@ -168,8 +172,6 @@
       likeBtn.dataset.liked = data.liked ? '1' : '0';
       return;
     }
-
-    // Reply
     const replyBtn = e.target.closest('.reply-btn');
     if (replyBtn) {
       const memoId = replyBtn.dataset.memoId;
@@ -186,8 +188,6 @@
       location.reload();
       return;
     }
-
-    // Edit memo
     const editBtn = e.target.closest('.memo-edit-btn');
     if (editBtn) {
       const memoId = editBtn.dataset.id;
@@ -223,32 +223,6 @@
       location.reload();
       return;
     }
-  });
-
-  // Favorite
-  document.querySelectorAll('.fav-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.id;
-      const res = await fetch('/recipe/' + id + '/favorite', {method: 'POST'});
-      const data = await res.json();
-      if (data.error) { alert(data.error); return; }
-      const heart = btn.querySelector('.heart');
-      const count = btn.querySelector('.fav-count');
-      heart.textContent = data.favorited ? '♥' : '♡';
-      count.textContent = data.favorite_count;
-      btn.dataset.favorited = data.favorited ? '1' : '0';
-    });
-  });
-
-  // Share
-  document.querySelectorAll('.share-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.id;
-      const res = await fetch('/recipe/' + id + '/share', {method: 'POST'});
-      const data = await res.json();
-      if (data.error) { alert(data.error); return; }
-      btn.querySelector('.share-count').textContent = data.share_count;
-    });
   });
 })();
 </script>
