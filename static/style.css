@@ -45,6 +45,9 @@ body {
   font-size: 16px;
   /* keep content clear of the fixed bottom tab bar */
   padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+  /* stop any content (e.g. a wide card row) from causing horizontal scroll,
+     which would shift the fixed bottom nav off the viewport. */
+  overflow-x: hidden;
 }
 
 a { color: var(--brand); }
@@ -149,6 +152,8 @@ img { max-width: 100%; }
 }
 .bottom-nav a {
   flex: 1;
+  min-width: 0; /* let a tab shrink below its label width so 5 tabs always fit */
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -632,4 +637,7 @@ button#clear-filters {
 /* On phones, stack the filter sidebar under the content. */
 @media (max-width: 899px) {
   .home-layout { flex-direction: column; }
+  /* Exactly 2 columns on phones so cards never clip and the page has no
+     horizontal scroll (which was shifting the fixed bottom nav off the viewport). */
+  .recipe-grid { grid-template-columns: repeat(2, 1fr); }
 }
