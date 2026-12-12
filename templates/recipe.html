@@ -6,7 +6,7 @@
 <div class="container page-body recipe-page">
   <article class="recipe-detail">
     {% if recipe.image %}
-    <img src="/image/{{ recipe.image }}" alt="{{ recipe.title }}">
+    <img src="{% if image_base %}{{ image_base }}{% else %}/image{% endif %}/{{ recipe.image }}" alt="{{ recipe.title }}">
     {% endif %}
     <div class="detail-meta">
       <span class="badge">{{ category_label(recipe.category) }}</span>

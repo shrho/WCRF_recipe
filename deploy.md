@@ -1,6 +1,8 @@
 # WCRF Recipe Book — 외부 호스팅 배포 가이드 (Render.com 권장)
 
-이 앱은 Flask + SQLite 기반이며, 레시피 이미지는 앱 내 `static/vault-images/`에 복사되어 포함되므로 외부 서버에서도 이미지가 정상적으로 표시됩니다.
+이 앱은 Flask + **Supabase(Postgres)** 기반이며, 커뮤니티 데이터(회원·메모·게시글·즐겨찾기)는
+Supabase에 저장되어 재배포를 해도 사라지지 않습니다. 레시피 이미지는 Supabase Storage(또는
+`static/vault-images/`)에서 제공됩니다.
 
 ## 1. 저장소 준비
 
@@ -27,8 +29,32 @@ git push -u origin main
    - Start Command: `gunicorn app:app`
 4. 환경 변수 `SECRET_KEY`를 임의의 임의 문자열로 설정합니다(또는 render.yaml이 자동 생성).
 5. "Create Web Service" 클릭.
+6. Render 대시보드 → **Environment**에 아래 두 값을 입력합니다(render.yaml의 플레이스홀더를
+   실제 값으로 덮어씁니다).
+   - `DATABASE_URL` — Supabase → Settings → Database → **Connection string**
+     (예: `postgres://postgres:비밀번호@<프로젝트>.supabase.co:5432/postgres`)
+   - `IMAGE_BASE` — 이미지 버킷 공개 URL(아래 §Storage). 비워두면 `static/vault-images/`에서 제공.
+
+   앱이 시작하면 `init_db()`가 Postgres에 테이블을 자동으로 만들고 필요 시 기본 관리자 계정을
+   생성합니다. `DATABASE_URL`이 플레이스홀더 그대로면 앱이 시작 실패(fail fast)하므로 반드시
+   실제 값으로 바꾸세요.
 
 배포가 완료되면 Render가 부여한 URL(예: `https://wcrf-recipe-book.onrender.com`)로 외부에서 접속할 수 있습니다.
+
+## 2b. Supabase 프로젝트 준비
+
+1. [supabase.com](https://supabase.com)에서 새 프로젝트 생성합니다(무료 플랜 가능).
+2. **데이터**: 스키마는 `app.py`의 `init_db()`가 자동 생성합니다. 기존 SQLite(`memos.db`)에
+   이미 있는 데이터를 이관해야 하면 같은 스키마로 삽입하세요(열 구성은 동일).
+3. **Storage**: Supabase → Storage → **New bucket** → 이름 `recipe-images`로 만들고 **public**
+  으로 설정한 뒤 이미지를 업로드합니다.
+   ```bash
+   pip install -r requirements-dev.txt
+   export SUPABASE_URL="https://<프로젝트>.supabase.co"
+   export SUPABASE_SERVICE_ROLE_KEY="..."   # Settings → API → service_role
+   python scripts/upload_images.py
+   ```
+   스크립트가 끝나면 출력되는 URL을 Render의 `IMAGE_BASE` 환경 변수로 설정합니다.
 
 ## 3. 최초 관리자 계정
 
@@ -62,9 +88,9 @@ git push -u origin main
   `python scripts/make_icons.py`로 재생성합니다.
 
 ### 오프라인 한계
-- 서비스 워커는 방문한 페이지/이미지를 캐시하지만, **서버 측 SQLite(`memos.db`)에는 오프라인으로 쓸 수 없습니다.**
-  메모·즐겨찾기·게시글 쓰기 등은 네트워크 연결이 필요합니다.
-- `memos.db`는 Render 무료 플랜에서 재배포 시 초기화될 수 있습니다(중요 데이터는 외부 DB 연동을 권장).
+- 서비스 워커는 방문한 페이지/이미지를 캐시하지만, **Supabase 서버에 쓰는 데이터(메모·게시글·
+  즐겨찾기 등)는 오프라인으로 쓸 수 없습니다.** 쓰기 동작에는 네트워크 연결이 필요합니다.
+- 데이터는 Supabase(Postgres)에 저장되므로 **Render 재배포로 사라지지 않습니다.**
 
 ## 대안 호스팅
 
@@ -75,4 +101,5 @@ git push -u origin main
 ## 참고
 
 - 이미지 경로: `/image/<파일명>`은 우선 `static/vault-images/`에서 제공하며, 없으면 개발용 로컬 볼트를 fallback으로 탐색합니다.
-- 데이터베이스 `memos.db`는 Render의 디스크에 저장됩니다(무료 플랜은 재배포 시 데이터 초기화될 수 있음. 중요한 데이터는 외부 DB 연동을 고려하세요).
+- 데이터베이스는 Supabase(Postgres)로 이관되어 `DATABASE_URL`로 연결됩니다. 이미지들은 Supabase
+  Storage(`IMAGE_BASE`)에서 제공되며, 미설정 시 `static/vault-images/`로 폴백합니다.

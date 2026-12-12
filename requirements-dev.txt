@@ -1,0 +1,7 @@
+# Dev-time only. NOT installed in production (Render builds from requirements.txt).
+#
+#   pip install -r requirements-dev.txt
+#
+# scripts/upload_images.py is stdlib-only (no deps). Pillow is needed only to
+# regenerate PWA icons (the generated PNGs are already committed):
+Pillow>=10.0

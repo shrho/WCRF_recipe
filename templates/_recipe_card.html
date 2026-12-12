@@ -9,7 +9,7 @@
          data-id="{{ r.id }}"
          data-title="{{ r.title }}">
   {% if r.image %}
-  <img src="/image/{{ r.image }}" alt="{{ r.title }}" loading="lazy">
+  <img src="{% if image_base %}{{ image_base }}{% else %}/image{% endif %}/{{ r.image }}" alt="{{ r.title }}" loading="lazy">
   {% endif %}
   <div class="card-body">
     {% if r.category %}<span class="badge">{{ category_label(r.category) }}</span>{% endif %}

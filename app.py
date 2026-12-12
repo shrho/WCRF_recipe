@@ -8,7 +8,6 @@ and notice/discussion boards.
 import json
 import os
 import random
-import sqlite3
 from datetime import datetime
 from functools import wraps
 
@@ -28,10 +27,11 @@ from flask import (
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 
+from db import get_db
+
 APP_DIR = os.path.dirname(__file__)
 RECIPES_JSON = os.path.join(APP_DIR, "recipes.json")
 CATALOGUE_JSON = os.path.join(APP_DIR, "ingredients_catalogue.json")
-DB_PATH = os.path.join(APP_DIR, "memos.db")
 VAULT_DIR = "/Users/shrho/Documents/Obsidian Vault/WCRF Recipes"
 VAULT_RECIPES_DIR = os.path.join(VAULT_DIR, "Recipes")
 STATIC_DIR = os.path.join(APP_DIR, "static")
@@ -54,97 +54,23 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
 
 
-def get_db():
-    db = sqlite3.connect(DB_PATH)
-    db.row_factory = sqlite3.Row
-    return db
-
-
 def init_db():
     db = get_db()
-    db.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password_hash TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'user',
-            email TEXT,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS memos (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            recipe_id TEXT NOT NULL,
-            author_id INTEGER,
-            author_username TEXT,
-            content TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            is_deleted INTEGER NOT NULL DEFAULT 0
-        );
-
-        CREATE TABLE IF NOT EXISTS memo_replies (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            memo_id INTEGER NOT NULL,
-            author_id INTEGER,
-            author_username TEXT,
-            content TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL,
-            is_deleted INTEGER NOT NULL DEFAULT 0
-        );
-
-        CREATE TABLE IF NOT EXISTS memo_likes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            memo_id INTEGER NOT NULL,
-            user_id INTEGER NOT NULL,
-            UNIQUE (memo_id, user_id)
-        );
-
-        CREATE TABLE IF NOT EXISTS favorites (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            recipe_id TEXT NOT NULL,
-            UNIQUE (user_id, recipe_id)
-        );
-
-        CREATE TABLE IF NOT EXISTS shares (
-            recipe_id TEXT PRIMARY KEY,
-            share_count INTEGER NOT NULL DEFAULT 0
-        );
-
-        CREATE TABLE IF NOT EXISTS boards (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            slug TEXT UNIQUE NOT NULL,
-            description TEXT,
-            created_at TEXT NOT NULL DEFAULT ''
-        );
-
-        CREATE TABLE IF NOT EXISTS posts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            board_id INTEGER NOT NULL,
-            author_id INTEGER,
-            author_username TEXT,
-            title TEXT NOT NULL,
-            content TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            is_deleted INTEGER NOT NULL DEFAULT 0
-        );
-
-        CREATE TABLE IF NOT EXISTS post_replies (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            post_id INTEGER NOT NULL,
-            author_id INTEGER,
-            author_username TEXT,
-            content TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL,
-            is_deleted INTEGER NOT NULL DEFAULT 0
-        );
-        """
-    )
+    # Postgres DDL (one CREATE per execute; psycopg rejects multi-statement strings).
+    # BIGSERIAL replaces sqlite's INTEGER PRIMARY KEY AUTOINCREMENT; TEXT timestamps
+    # are kept so human_date() and the templates need no change.
+    for ddl in (
+        "CREATE TABLE IF NOT EXISTS users (id BIGSERIAL PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', email TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS memos (id BIGSERIAL PRIMARY KEY, recipe_id TEXT NOT NULL, author_id INTEGER, author_username TEXT, content TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE IF NOT EXISTS memo_replies (id BIGSERIAL PRIMARY KEY, memo_id INTEGER NOT NULL, author_id INTEGER, author_username TEXT, content TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE IF NOT EXISTS memo_likes (id BIGSERIAL PRIMARY KEY, memo_id INTEGER NOT NULL, user_id INTEGER NOT NULL, UNIQUE (memo_id, user_id))",
+        "CREATE TABLE IF NOT EXISTS favorites (id BIGSERIAL PRIMARY KEY, user_id INTEGER NOT NULL, recipe_id TEXT NOT NULL, UNIQUE (user_id, recipe_id))",
+        "CREATE TABLE IF NOT EXISTS shares (recipe_id TEXT PRIMARY KEY, share_count INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE IF NOT EXISTS boards (id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, description TEXT, created_at TEXT NOT NULL DEFAULT '')",
+        "CREATE TABLE IF NOT EXISTS posts (id BIGSERIAL PRIMARY KEY, board_id INTEGER NOT NULL, author_id INTEGER, author_username TEXT, title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0)",
+        "CREATE TABLE IF NOT EXISTS post_replies (id BIGSERIAL PRIMARY KEY, post_id INTEGER NOT NULL, author_id INTEGER, author_username TEXT, content TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0)",
+    ):
+        db.execute(ddl)
     db.commit()
 
     # Seed admin user if none exists
@@ -251,6 +177,9 @@ def human_date(value):
 app.jinja_env.filters["human_date"] = human_date
 app.jinja_env.globals["human_date"] = human_date
 app.jinja_env.globals["category_label"] = category_label
+# Base URL for recipe images. When IMAGE_BASE is set (e.g. a Supabase Storage
+# public bucket) templates use it; otherwise they fall back to the local /image/ route.
+app.jinja_env.globals["image_base"] = os.environ.get("IMAGE_BASE", "")
 
 
 def current_season():
@@ -471,11 +400,11 @@ def memo_new():
     now = datetime.now().isoformat()
     db = get_db()
     cur = db.execute(
-        "INSERT INTO memos (recipe_id, author_id, author_username, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO memos (recipe_id, author_id, author_username, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
         (recipe_id, g.user["id"], g.user["username"], content, now, now),
     )
     db.commit()
-    memo_id = cur.lastrowid
+    memo_id = cur.fetchone()["id"]
     db.close()
     return jsonify({"id": memo_id, "content": content, "author_username": g.user["username"], "created_at": now})
 
@@ -494,11 +423,11 @@ def memo_reply(memo_id):
         return jsonify({"error": "메모를 찾을 수 없습니다."}), 404
     now = datetime.now().isoformat()
     cur = db.execute(
-        "INSERT INTO memo_replies (memo_id, author_id, author_username, content, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO memo_replies (memo_id, author_id, author_username, content, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
         (memo_id, g.user["id"], g.user["username"], content, now),
     )
     db.commit()
-    reply_id = cur.lastrowid
+    reply_id = cur.fetchone()["id"]
     db.close()
     return jsonify({"id": reply_id, "content": content, "author_username": g.user["username"], "created_at": now})
 
@@ -828,11 +757,11 @@ def post_reply(post_id):
         return jsonify({"error": "글을 찾을 수 없습니다."}), 404
     now = datetime.now().isoformat()
     cur = db.execute(
-        "INSERT INTO post_replies (post_id, author_id, author_username, content, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO post_replies (post_id, author_id, author_username, content, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
         (post_id, g.user["id"], g.user["username"], content, now),
     )
     db.commit()
-    reply_id = cur.lastrowid
+    reply_id = cur.fetchone()["id"]
     db.close()
     return jsonify({"id": reply_id, "content": content, "author_username": g.user["username"], "created_at": now})
 

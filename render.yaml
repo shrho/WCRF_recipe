@@ -9,3 +9,13 @@ services:
         generateValue: true
       - key: PYTHON_VERSION
         value: 3.13.12
+      # Supabase Postgres connection string. Set the REAL value in the Render
+      # dashboard (Environment tab) before the first deploy — the app fails fast at
+      # startup (init_db) if it is still the placeholder below.
+      - key: DATABASE_URL
+        value: "postgres://CHANGE_ME.supabase.co/postgres"
+      # Supabase Storage public URL for the recipe-images bucket, e.g.
+      # https://<project-ref>.supabase.co/storage/v1/object/public/recipe-images
+      # Leave blank to keep serving images from the committed static/vault-images dir.
+      - key: IMAGE_BASE
+        value: ""

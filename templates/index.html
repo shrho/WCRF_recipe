@@ -77,7 +77,7 @@
       <p>{{ recommended.description }}</p>
       {% endif %}
       {% if recommended.image %}
-      <img src="/image/{{ recommended.image }}" alt="{{ recommended.title }}" style="width:100%;max-width:260px;border-radius:8px;margin-top:0.75rem;">
+      <img src="{% if image_base %}{{ image_base }}{% else %}/image{% endif %}/{{ recommended.image }}" alt="{{ recommended.title }}" style="width:100%;max-width:260px;border-radius:8px;margin-top:0.75rem;">
       {% endif %}
       <p><strong>인원수:</strong> {{ recommended.servings }}</p>
       <a class="btn" href="{{ url_for('recipe_detail', recipe_id=recommended.id) }}">전체 레시피 보기 &rarr;</a>

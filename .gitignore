@@ -12,6 +12,7 @@ env/
 .env
 .env.*
 *.local
+!.env.example
 
 # SQLite dev database — recreated at startup (see deploy.md §3).
 # Untrack the copy that's already in the repo with:
